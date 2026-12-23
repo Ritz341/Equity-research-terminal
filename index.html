@@ -1,135 +1,1327 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Scope / Equity research</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#0c1016;color:#f2f4fa;font:15px Arial,sans-serif;color-scheme:dark}header,main{max-width:1190px;margin:auto;padding:0 4%}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}header{height:76px;border-bottom:1px solid #28313c}b{font-size:21px;letter-spacing:-.7px}i,small{font:12px monospace;color:#71e5be}i{letter-spacing:2px}h1{font-size:clamp(32px,5vw,46px);letter-spacing:-2px;margin:12px 0}main{padding-top:44px;padding-bottom:60px}p,label,summary{color:#a7b3c4;line-height:1.6}p{margin:0 0 22px}button,input,select,.file{font:inherit;color:inherit;background:#10161e;padding:12px;border:1px solid #334050;border-radius:8px}button,select,.file,summary{cursor:pointer}button:hover,.file:hover,select:hover{border-color:#71e5be}button{text-align:left}.cards,.grid,.fields{display:grid;gap:14px}.cards{grid-template-columns:repeat(3,1fr);margin:30px 0 20px}.cards button{padding:20px;font-weight:bold;font-size:17px;background:#151d27}.cards span{display:block;color:#afbbcb;font:14px/1.5 Arial;margin-top:8px}.cards small{display:block;margin-bottom:20px}.cards button[aria-pressed=true]{background:#112824;border-color:#61d7b0}.cards button[aria-pressed=true] small:after{content:'✓';float:right}.grid{grid-template-columns:1.1fr 1fr}section{background:#141b24;border:1px solid #293544;border-radius:12px;padding:24px;min-width:0}h2{margin:0;font-size:19px;letter-spacing:-.5px}.fields{grid-template-columns:1fr 1fr;margin-top:22px}label{font-size:13px}input,select{width:100%;margin-top:6px;font-size:16px;color:#fff}#brief{line-height:1.7;white-space:pre-wrap;margin:20px 0;font-size:16px;color:#d2dce7}.primary{background:#72e7be;color:#08241e;text-align:center;font-weight:bold;flex:1}button:disabled{opacity:.5}#results{margin-top:16px;overflow:auto}table{width:100%;text-align:left;white-space:nowrap;border-collapse:collapse}td,th{padding:12px;border-bottom:1px solid #334050}th{font-size:12px;color:#a7b3c4}a{color:#71e5be}summary{margin-top:20px}#status{margin:14px 0 0}.file{font-size:14px;color:white;white-space:nowrap}#reset{font-size:13px;padding:7px 12px}details p{margin-top:10px} @media(max-width:800px){.grid,.cards{grid-template-columns:1fr}.cards button{padding:12px}.cards small{float:right;margin:0}.cards span{font-size:13px}.cards{gap:8px}section{padding:15px}.fields{gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}header{height:60px}main{padding-top:25px}label{display:flex;flex-direction:column;justify-content:space-between}header small{font-size:10px}}
-</style>
-<header><b><svg width="28" height="22" viewBox="0 0 28 22" aria-hidden="true"><path fill="#72e7be" d="M0 21L6 11H12L6 21ZM9 21L21 1H27L15 21ZM18 21L24 11H28L23 21Z"/></svg> Scope</b><small>● LOCAL &nbsp; / &nbsp; US EQUITIES</small></header>
-<main>
-<i>RESEARCH WORKSPACE</i>
-<h1>Stock screener</h1>
-<p>Choose a strategy and sector. Adjust the filters or use the defaults.</p>
-<div class="cards" id="cards"></div>
-<div class="grid">
-<section><div class="row"><h2>Screen criteria</h2><button id="reset">Reset filters</button></div>
-<form class="fields" id="filters">
-<label>Sector<select id="sector"><option>All sectors</option></select></label>
-<label>Max. companies<input id="limit" type="number" min="1" max="100" required></label>
-<label>Market cap above ($B)<input id="cap" type="number" min="0" step="any" required></label>
-<label>5Y revenue CAGR above (%)<input id="growth" type="number" min="-100" step="any" required></label>
-<label>ROIC above (%)<input id="roic" type="number" step="any" required></label>
-<label>Net debt / EBITDA below (×)<input id="debt" type="number" step="any" required></label>
-<label>Annual P/E trend<select id="trend"><option value="down">Declining</option><option value="any">Any trend</option></select></label>
-<label>Rank by<select id="rank"><option value="roic">Highest ROIC</option><option value="growth">Fastest growth</option><option value="debt">Lowest leverage</option></select></label>
-</form>
-</section>
-<section><div class="row"><h2>Research prompt</h2><small>LIVE PREVIEW</small></div>
-<div id="brief"></div>
-<div class="row"><button id="copy" class="primary">Copy prompt</button><button id="save">Save .txt ↓</button></div>
-<small id="feedback" role="status"></small>
-</section></div>
-<section id="results"><div class="row"><h2>Local matches</h2><button class="file" id="load">Load data ↑</button><input hidden type="file" id="file" accept=".json"></div>
-<p id="status" role="status">Load a snapshot from fetch.py to screen locally, or paste the prompt into a research assistant with web access.</p>
-<div id="matches"></div>
-<details><summary>Data &amp; ranking method</summary><p>Only imported US companies are screened. Thresholds are strict. Declining P/E requires two positive fiscal year-end ratios. Rankings use your chosen metric, then ticker. Banks and insurers often need different leverage measures. The prompt requests a separate review of filings. This page makes no AI calls.</p></details></section>
-</main>
-<script>
-const $ = id => document.getElementById(id)
-const sectors = ['Communication Services','Consumer Discretionary','Consumer Staples','Energy','Financials','Health Care','Industrials','Information Technology','Materials','Real Estate','Utilities']
-sectors.forEach(s => $('sector').add(new Option(s)))
-const presets = [
- ['Quality growth','High returns at a falling multiple',15,2,12,15,2,'down','roic'],
- ['Rapid growth','Prioritize five-year sales momentum',10,1,20,10,3,'any','growth'],
- ['Low leverage','Established companies with little debt',15,5,5,12,1,'any','debt']
-]
-const keys=['limit','cap','growth','roic','debt','trend','rank']
-let active=0, snapshot=null
-function choose(i){
- active=i
- keys.forEach((k,j)=>$(k).value=presets[i][j+2])
- Array.from($('cards').children).forEach((el,j)=>el.setAttribute('aria-pressed',i===j))
- render()
-}
-presets.forEach(([title,desc],i)=>{
- const button=document.createElement('button')
- button.innerHTML='<small>0'+(i+1)+'</small>'+title+'<span>'+desc+'</span>'
- button.onclick=()=>choose(i)
- $('cards').append(button)
-})
-$('reset').onclick=()=>choose(active)
-$('filters').oninput=render
-$('filters').onsubmit=e=>e.preventDefault()
-function eligible(x,c){
- return x.country==='US' && (c.sector==='All sectors'||x.sector===c.sector)
- && x.cap>c.cap && x.growth>c.growth && x.roic>c.roic && x.debt<c.debt
- && (c.trend==='any'||(x.pe>0 && x.previousPe>x.pe))
-}
-function render(){
- $('feedback').textContent=''
- $('matches').replaceChildren()
- const invalid=!$('filters').checkValidity()
- $('copy').disabled=$('save').disabled=invalid
- if(invalid){
-   $('brief').textContent='Check the numeric filters. Choose 1–100 companies.'
-   if(snapshot) $('status').textContent='Waiting for valid filters.'
-   return
- }
- const c={sector:$('sector').value}
- keys.forEach(k=>c[k]=$(k).type==='number'?$(k).valueAsNumber:$(k).value)
- const scope=c.sector==='All sectors'?'across all sectors':'in '+c.sector
- const trend=c.trend==='down'?' Require positive fiscal year-end P/E below the prior positive year-end P/E.':''
- let prompt=`Find up to ${c.limit} US companies ${scope} with market cap above $${c.cap}B, five-year revenue CAGR above ${c.growth}%, ROIC above ${c.roic}% and net debt / EBITDA below ${c.debt}× (positive EBITDA).${trend}
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <title>Scope · Stock explorer</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f7f9f8;
+      color: #172e34;
+      font:
+        15px/1.48 system-ui,
+        sans-serif;
+    }
+    header {
+      background: white;
+      border-bottom: 1px solid #dce5e3;
+    }
+    .wrap,
+    main {
+      width: min(1120px, 92%);
+      margin: auto;
+    }
+    .wrap,
+    .row,
+    nav,
+    .actions,
+    .company,
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .wrap,
+    .row {
+      justify-content: space-between;
+    }
+    .logo {
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -1px;
+      gap: 7px;
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      color: inherit;
+      background: white;
+      border: 1px solid #d3dfdc;
+      border-radius: 10px;
+      padding: 10px 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover,
+    select:hover {
+      border-color: #087866;
+      background: #eef9f5;
+    }
+    button:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+    button:focus-visible,
+    summary:focus-visible {
+      outline: 3px solid #539de2;
+    }
+    nav button {
+      border: 0;
+      border-radius: 0;
+      border-bottom: 3px solid transparent;
+      padding: 23px 14px;
+      color: #53676d;
+    }
+    nav [aria-current="true"] {
+      border-color: #087968;
+      color: #066959;
+    }
+    .primary {
+      background: #096f60;
+      color: white;
+      border-color: #096f60;
+    }
+    .primary:hover {
+      background: #095549;
+    }
+    .soft {
+      color: #086758;
+      background: #e4f5ef;
+      border-color: transparent;
+    }
+    main {
+      padding: 28px 0 60px;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: clamp(28px, 4vw, 41px);
+      line-height: 1.16;
+      letter-spacing: -1.6px;
+      margin: 10px 0;
+    }
+    h2 {
+      font-size: 22px;
+      letter-spacing: -0.6px;
+    }
+    h3 {
+      font-size: 17px;
+    }
+    p,
+    small,
+    label {
+      color: #52676b;
+    }
+    small {
+      font-size: 13px;
+    }
+    a {
+      color: #066959;
+    }
+    .hero {
+      background: #dff4ed;
+      position: relative;
+      border-radius: 22px;
+      padding: 31px 36px;
+      overflow: hidden;
+    }
+    .hero div {
+      position: relative;
+      max-width: 56%;
+    }
+    .hero svg {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      width: 47%;
+      height: 100%;
+    }
+    .tag {
+      color: #066959;
+      font-size: 12px;
+      letter-spacing: 1.5px;
+      font-weight: 800;
+    }
+    .hero p {
+      font-size: 16px;
+      max-width: 510px;
+    }
+    .title {
+      margin: 28px 0 15px;
+    }
+    .cards,
+    .fields,
+    .tiles {
+      display: grid;
+      gap: 15px;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .cards button {
+      text-align: left;
+      padding: 19px;
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: 9px 12px;
+      border-radius: 16px;
+      font-size: 17px;
+    }
+    .cards button[aria-pressed="true"] {
+      border-color: #078574;
+      box-shadow: inset 0 0 0 1px #078574;
+      background: #f0fcf7;
+    }
+    .cards span {
+      grid-column: 1/-1;
+      font-size: 14px;
+      font-weight: 400;
+      color: #475e64;
+    }
+    .icon,
+    .avatar {
+      display: grid;
+      place-items: center;
+      width: 42px;
+      height: 42px;
+      background: #c9efe2;
+      color: #086758;
+      border-radius: 13px;
+      flex-shrink: 0;
+    }
+    .cards button:nth-child(2) .icon,
+    .company:nth-child(3n + 2) .avatar {
+      background: #eae6ff;
+      color: #6251ac;
+    }
+    .cards button:nth-child(3) .icon,
+    .company:nth-child(3n) .avatar {
+      background: #ffebcf;
+      color: #955112;
+    }
+    .dot {
+      border: 1px solid #bfd0cc;
+      border-radius: 50%;
+      width: 19px;
+      height: 19px;
+    }
+    [aria-pressed="true"] .dot {
+      background: #087968;
+      box-shadow: inset 0 0 0 4px white;
+      border-color: #087968;
+    }
+    .panel,
+    dialog {
+      border: 1px solid #dce5e3;
+      background: white;
+      border-radius: 16px;
+      padding: 22px;
+    }
+    .panel {
+      margin-top: 18px;
+    }
+    .tools {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 18px;
+    }
+    .tools select {
+      flex: 1;
+      max-width: 310px;
+      min-width: 0;
+    }
+    .tools .primary {
+      margin-left: auto;
+    }
+    summary {
+      cursor: pointer;
+      font-weight: 650;
+      color: #096f60;
+    }
+    input,
+    .fields select {
+      width: 100%;
+      margin-top: 5px;
+    }
+    input {
+      cursor: text;
+    }
+    .fields {
+      margin: 16px 0;
+    }
+    label {
+      font-size: 14px;
+    }
+    .badge {
+      font-size: 12px;
+      font-weight: 650;
+      background: #fff1d6;
+      color: #845209;
+      border-radius: 20px;
+      padding: 5px 10px;
+    }
+    .company {
+      border-top: 1px solid #e4ebe9;
+      padding: 15px 0;
+      gap: 18px;
+    }
+    .company > div {
+      flex: 1;
+      min-width: 0;
+    }
+    .company > div:first-of-type {
+      flex: 1.6;
+    }
+    .company strong,
+    .company small {
+      display: block;
+    }
+    .company strong {
+      font-size: 16px;
+    }
+    .company small {
+      margin-top: 3px;
+    }
+    .company .name {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .avatar {
+      font-weight: bold;
+    }
+    .star {
+      font-size: 22px;
+      padding: 5px 10px;
+    }
+    .star[aria-pressed="true"] {
+      color: #996404;
+      background: #fff2d4;
+    }
+    .bar {
+      height: 6px;
+      background: #edf2f1;
+      border-radius: 6px;
+      margin-top: 8px;
+      max-width: 125px;
+    }
+    .bar div {
+      background: #36a58a;
+      border-radius: inherit;
+      height: 100%;
+    }
+    #status {
+      font-size: 14px;
+      margin: 6px 0 16px;
+    }
+    .scroll {
+      overflow: auto;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      white-space: nowrap;
+    }
+    td,
+    th {
+      padding: 12px;
+      text-align: left;
+      border-bottom: 1px solid #e1e9e6;
+    }
+    th {
+      font-size: 13px;
+    }
+    details p,
+    dialog p,
+    .tiles p {
+      margin: 9px 0;
+    }
+    dialog {
+      width: min(610px, 94%);
+      max-height: 88vh;
+      color: inherit;
+      padding: 26px;
+    }
+    dialog::backdrop {
+      background: #102e3875;
+    }
+    #brief {
+      white-space: pre-wrap;
+      margin: 18px 0;
+      line-height: 1.65;
+    }
+    .lesson {
+      padding: 16px 0;
+      border-bottom: 1px solid #dae6e3;
+    }
+    .lesson:last-child {
+      border: none;
+    }
+    .lesson b {
+      color: #086758;
+    }
+    .lesson p {
+      margin: 4px 0;
+    }
+    .note {
+      border-radius: 10px;
+      padding: 14px;
+      background: #eff7f5;
+      margin-top: 14px;
+    }
+    .tiles {
+      grid-template-columns: 1fr 1fr;
+    }
+    .tiles .panel {
+      margin: 0;
+    }
+    footer {
+      margin-top: 22px;
+      color: #597074;
+      font-size: 13px;
+    }
+    #feedback {
+      display: block;
+      margin-top: 8px;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    @media (max-width: 850px) {
+      .cards,
+      .fields {
+        grid-template-columns: 1fr;
+      }
+      .cards {
+        gap: 10px;
+      }
+      .cards button {
+        padding: 13px;
+        gap: 3px 12px;
+      }
+      .icon {
+        grid-row: 1/3;
+      }
+      .cards span {
+        grid-column: 2;
+      }
+      .dot {
+        grid-column: 3;
+        grid-row: 1/3;
+      }
+      .company {
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      .company .name {
+        min-width: 75%;
+      }
+      .star {
+        order: 1;
+      }
+      .company .metric {
+        order: 2;
+        min-width: 26%;
+      }
+      .company .why {
+        order: 3;
+        width: 100%;
+      }
+      .panel {
+        padding: 16px;
+      }
+      .hero {
+        padding: 24px;
+      }
+      .hero div {
+        max-width: 68%;
+      }
+      .wrap {
+        flex-wrap: wrap;
+        padding-top: 12px;
+      }
+      nav {
+        order: 3;
+        width: 100%;
+        justify-content: space-around;
+      }
+      nav button {
+        padding: 10px;
+      }
+      .tools .primary {
+        margin: 0;
+      }
+      .tiles {
+        grid-template-columns: 1fr;
+      }
+    }
+    @media (max-width: 600px) {
+      .hero {
+        padding: 20px 18px 100px;
+      }
+      .hero svg {
+        width: 100%;
+        height: 115px;
+      }
+      .hero div {
+        max-width: 100%;
+      }
+      .hero p {
+        font-size: 14px;
+      }
+      .tools select {
+        min-width: 100%;
+        max-width: none;
+      }
+      .tools button {
+        font-size: 14px;
+        flex: 1;
+        padding: 10px 6px;
+      }
+      .row {
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .company small {
+        font-size: 12px;
+      }
+      .company .name {
+        min-width: 72%;
+      }
+      .cards span {
+        font-size: 13px;
+      }
+      .cards button {
+        font-size: 16px;
+      }
+      .actions {
+        flex-wrap: wrap;
+      }
+      h2 {
+        font-size: 20px;
+      }
+      main {
+        padding-top: 16px;
+      }
+      .fields {
+        grid-template-columns: 1fr 1fr;
+      }
+      .fields label {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+      input,
+      select {
+        min-width: 0;
+        padding: 10px 6px;
+      }
+      dialog {
+        padding: 16px;
+      }
+    }
+  </style>
+  <header>
+    <div class="wrap">
+      <div class="logo">
+        <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
+          <rect width="34" height="34" rx="10" fill="#087968" />
+          <path
+            stroke="#c5f7df"
+            stroke-width="3.6"
+            stroke-linecap="round"
+            d="M9 23v-5m8 5V13m8 10V8"
+          /></svg
+        >Scope
+      </div>
+      <nav>
+        <button id="discover" aria-current="true">Explore</button
+        ><button id="saved">Saved (0)</button><button id="learn">Learn</button>
+      </nav>
+      <button id="source">Import data ↑</button>
+    </div>
+  </header>
+  <main>
+    <div id="explorer">
+      <div class="hero">
+        <svg
+          viewBox="0 0 520 200"
+          preserveAspectRatio="xMaxYMax slice"
+          aria-hidden="true"
+        >
+          <circle cx="375" cy="82" r="53" fill="#ffcf75" />
+          <path
+            fill="#ffffff"
+            opacity=".8"
+            d="M130 61q6-14 24-12a21 21 0 0 1 40-4q21-4 28 16ZM401 75q8-12 18-10a17 17 0 0 1 33-3q16-1 20 13Z"
+          />
+          <path
+            fill="#acdcd0"
+            d="M18 200Q125 63 189 105T327 115L420 85Q468 70 520 105V200Z"
+          />
+          <path
+            fill="#69bbaa"
+            d="M50 200Q140 98 238 137T460 119L520 113V200Z"
+          />
+          <path
+            fill="#278c7a"
+            d="M75 200Q175 184 275 103Q337 52 412 127L520 175V200Z"
+          />
+          <path
+            fill="#ffe1a5"
+            d="M183 200Q350 145 294 132T328 83Q265 112 316 121T251 200Z"
+          />
+          <path
+            fill="#125a52"
+            d="M0 200Q90 145 212 200M305 200Q425 141 520 139V200Z"
+          />
+          <path stroke="#174b48" stroke-width="3" d="M328 84V27" />
+          <path fill="#ed754c" d="M329 27l39 11-39 13Z" />
+          <g fill="#0d534b">
+            <path
+              id="tree"
+              d="M435 168l17-34h-10l14-28h-7l14-32 14 32h-7l14 28h-10l17 34Z"
+            />
+            <use href="#tree" transform="translate(145 48) scale(.76)" />
+            <use href="#tree" transform="translate(-200 61) scale(.72)" />
+          </g>
+          <path
+            d="M231 44q7-2 11 5 4-7 11-5m12-13q5-1 8 4 3-5 8-4"
+            fill="none"
+            stroke="#245d58"
+            stroke-width="2"
+          />
+        </svg>
+        <div>
+          <span class="tag">STOCK EXPLORER</span>
+          <h1>Find companies to study</h1>
+          <p>
+            Pick a goal, then choose an industry. Open any match to see how the
+            business measures up.
+          </p>
+        </div>
+      </div>
+      <h2 class="title">What matters most to you?</h2>
+      <div class="cards" id="cards"></div>
+      <div class="tools">
+        <label for="sector">Sector</label
+        ><select id="sector">
+          <option>All sectors</option>
+        </select>
+        <button id="tune" aria-expanded="false">Adjust filters</button>
+        <button class="primary" id="ask">Get research prompt ↗</button>
+      </div>
+      <section class="panel" id="advanced" hidden>
+        <div class="row">
+          <h2>Fine-tune your search</h2>
+          <button id="reset">Reset filters</button>
+        </div>
+        <form class="fields" id="filters">
+          <label
+            >Maximum results<input
+              id="limit"
+              type="number"
+              min="1"
+              max="100"
+              required
+          /></label>
+          <label
+            >Company value above ($ billions)<input
+              id="cap"
+              type="number"
+              min="0"
+              step="any"
+              required
+          /></label>
+          <label
+            >Annual sales growth above (%)<input
+              id="growth"
+              type="number"
+              min="-100"
+              step="any"
+              required
+          /></label>
+          <label
+            >Return on capital above (%)<input
+              id="roic"
+              type="number"
+              step="any"
+              required
+          /></label>
+          <label
+            >Net debt / EBITDA below (×)<input
+              id="debt"
+              type="number"
+              step="any"
+              required
+          /></label>
+          <label
+            >Price-to-earnings ratio<select id="trend">
+              <option value="down">Falling, positive</option>
+              <option value="any">Any trend</option>
+            </select></label
+          >
+          <label
+            >Sort by<select id="rank">
+              <option value="roic">Highest ROIC</option>
+              <option value="growth">Fastest growth</option>
+              <option value="debt">Lowest leverage</option>
+            </select></label
+          >
+        </form>
+        <button class="soft" id="definitions">Explain these terms</button>
+      </section>
+    </div>
+    <section class="panel" id="results">
+      <div class="row">
+        <h2 id="heading">Matching companies</h2>
+        <span class="badge" id="badge"></span>
+      </div>
+      <p id="status" role="status"></p>
+      <div id="matches"></div>
+      <details id="numbers">
+        <summary>Compare all numbers</summary>
+        <div class="scroll" id="table"></div>
+      </details>
+    </section>
+    <div id="school" hidden>
+      <h1>Learn the basics</h1>
+      <p>
+        Start with sales, profits and debt. Then check how much investors pay
+        for those profits.
+      </p>
+      <section class="panel">
+        <h2>Try a growth calculation</h2>
+        <p>
+          Imagine a company sold $100 million worth of goods five years ago.
+          What happens if sales double?
+        </p>
+        <div class="fields">
+          <label
+            >Sales five years ago ($M)<input
+              type="number"
+              min="0.01"
+              step="any"
+              value="100"
+              id="before" /></label
+          ><label
+            >Sales today ($M)<input
+              type="number"
+              min="0"
+              step="any"
+              value="200"
+              id="after"
+          /></label>
+        </div>
+        <p id="calculation" class="note" role="status"></p>
+      </section>
+      <h2 class="title">Your investing glossary</h2>
+      <div class="tiles" id="terms"></div>
+      <section class="panel">
+        <h2>How to read a 10-K</h2>
+        <div class="lesson">
+          1. Start with Item 1, Business. Can you describe what the company
+          sells and who pays?
+        </div>
+        <div class="lesson">
+          2. Check Item 1A, Risk Factors. Look for dependence on one customer or
+          supplier.
+        </div>
+        <div class="lesson">
+          3. Read Item 7, Management’s Discussion and Analysis. Did sales grow
+          because of higher prices, acquisitions or more customers?
+        </div>
+        <div class="lesson">
+          4. Check Item 8, Financial Statements. Compare profit with cash from
+          operations over several years.
+        </div>
+      </section>
+    </div>
+    <footer>
+      For learning and research only. Rankings reflect your filters and don’t
+      predict future returns. Saved companies stay in this browser when storage
+      is available.
+    </footer>
+  </main>
+  <dialog id="popup">
+    <div class="row">
+      <h2 id="caption"></h2>
+      <button onclick="this.closest('dialog').close()" aria-label="Close">
+        ✕
+      </button>
+    </div>
+    <div id="content"></div>
+    <div id="research" hidden>
+      <p class="note" id="tip"></p>
+      <div id="brief"></div>
+      <div class="actions">
+        <button id="copy" class="primary">Copy prompt</button
+        ><button id="save">Save .txt ↓</button>
+      </div>
+      <small id="feedback" role="status"></small>
+    </div>
+    <div id="importer" hidden>
+      <p>
+        Practice with fictional companies, or load real figures from your
+        computer. The file stays in this browser.
+      </p>
+      <p>
+        For real data, follow the
+        <a
+          href="https://github.com/Ritz341/Equity-research-terminal#optional-local-screening"
+          target="_blank"
+          rel="noopener"
+          >setup guide</a
+        >
+        to run fetch.py and create snapshot.json. The importer covers a subset
+        of the S&amp;P 500.
+      </p>
+      <div class="actions">
+        <button class="primary" id="load">Choose JSON file</button
+        ><input hidden type="file" id="file" accept=".json" /><button id="demo">
+          Use examples
+        </button>
+      </div>
+    </div>
+  </dialog>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const sectors = [
+      "Communication Services",
+      "Consumer Discretionary",
+      "Consumer Staples",
+      "Energy",
+      "Financials",
+      "Health Care",
+      "Industrials",
+      "Information Technology",
+      "Materials",
+      "Real Estate",
+      "Utilities",
+    ];
+    sectors.forEach((s) => $("sector").add(new Option(s)));
+    const presets = [
+      [
+        "Efficient businesses",
+        "Look for growing sales, strong returns on capital and a lower price per dollar of profit.",
+        15,
+        2,
+        12,
+        15,
+        2,
+        "down",
+        "roic",
+      ],
+      [
+        "Fast sales growth",
+        "Find companies growing sales by over 20% a year, even if their shares are expensive.",
+        10,
+        1,
+        20,
+        10,
+        3,
+        "any",
+        "growth",
+      ],
+      [
+        "Less debt",
+        "Look for larger companies with low debt compared with what they earn.",
+        15,
+        5,
+        5,
+        12,
+        1,
+        "any",
+        "debt",
+      ],
+    ];
+    const icons = [
+      "M4 20V12h4v8zm6 0V8h4v12zm6 0V4h4v16z",
+      "M3 18l7-7 4 4 7-10m-7 0h7v7",
+      "M12 2l8 3v7q0 6-8 10-8-4-8-10V5z M8 11l3 3 5-6",
+    ];
+    const lessons = [
+      [
+        "Market cap",
+        "The stock market’s value of all shares combined. A company with 100 million shares at $30 has a $3 billion market cap. Size alone says little about risk.",
+      ],
+      [
+        "Sales growth (CAGR)",
+        "The steady annual rate that would take sales from their starting value to their ending value over five years. Sales can fluctuate in between. Growth can come from acquisitions.",
+      ],
+      [
+        "Return on invested capital (ROIC)",
+        "How much operating profit a company earns after tax on the money invested in its business. At 15%, each $100 invested produces about $15 a year. This differs from your stock return.",
+      ],
+      [
+        "Net debt / EBITDA",
+        "Debt minus cash divided by annual earnings before interest, taxes, depreciation and amortization. A ratio of 2× means $2 of net debt per $1 of those earnings. Negative values can mean extra cash. This ratio ignores cash needed to run the business.",
+      ],
+      [
+        "Price to earnings (P/E)",
+        "A $40 share earning $2 per year has a P/E of 20×. A falling ratio can mean a lower price or higher earnings. Check whether those earnings will last.",
+      ],
+      [
+        "Annual report (10-K)",
+        "A US public company’s yearly filing with the Securities and Exchange Commission. It describes the business, risks and audited financial results.",
+      ],
+    ];
+    const names = [
+      "Ripple Media",
+      "Fern Outfitters",
+      "Clover Foods",
+      "Daybreak Power",
+      "Beacon Finance",
+      "Linden Health",
+      "Harbor Tools",
+      "Juniper Systems",
+      "Lakeview Metals",
+      "Canyon Homes",
+      "Clearwater Grid",
+    ];
+    const examples = sectors.flatMap((sector, i) =>
+      ["", "North ", "West "].map((prefix, j) => ({
+        country: "US",
+        sector,
+        ticker: "DEMO" + i + j,
+        name: prefix + names[i],
+        cap: [7 + i, 18 + i, 35 + i][j],
+        growth: [14 + (i % 5), 23 + (i % 6), 9 + (i % 3)][j],
+        roic: [19 + ((i * 7) % 13), 17 + (i % 8), 14 + (i % 4)][j],
+        debt: [0.4 + (i % 5) / 10, 1.4 + (i % 4) / 10, 0.2][j],
+        pe: [18, 24, 25][j],
+        previousPe: [23, 29, 21][j],
+      })),
+    );
+    let view = "discover",
+      favorites = new Set();
+    try {
+      favorites = new Set(
+        JSON.parse(localStorage.getItem("scope-stars") || "[]"),
+      );
+    } catch {}
+    function el(tag, text, cls) {
+      const node = document.createElement(tag);
+      node.textContent = text;
+      if (cls) node.className = cls;
+      return node;
+    }
+    function modal(title, part) {
+      $("caption").textContent = title;
+      $("content").replaceChildren();
+      for (const id of ["research", "importer"]) $(id).hidden = id !== part;
+      $("popup").showModal();
+    }
+    function switchView(next) {
+      view = next;
+      for (const id of ["discover", "saved", "learn"])
+        $(id).setAttribute("aria-current", id === view);
+      $("explorer").hidden = view !== "discover";
+      $("school").hidden = view !== "learn";
+      $("results").hidden = view === "learn";
+      render();
+      window.scrollTo(0, 0);
+    }
+    for (const id of ["discover", "saved", "learn"])
+      $(id).onclick = () => switchView(id);
+    $("definitions").onclick = () => switchView("learn");
+    $("source").onclick = () => modal("Choose your data", "importer");
+    $("demo").onclick = () => {
+      snapshot = null;
+      $("popup").close();
+      switchView("discover");
+    };
+    $("ask").onclick = () => modal("Your research prompt", "research");
+    $("tune").onclick = () => {
+      $("advanced").hidden = !$("advanced").hidden;
+      $("tune").setAttribute("aria-expanded", !$("advanced").hidden);
+      $("tune").textContent = $("advanced").hidden
+        ? "Adjust filters"
+        : "Hide filters";
+    };
+    for (const [title, body] of lessons) {
+      const box = el("section", "", "panel");
+      box.append(el("h3", title), el("p", body));
+      $("terms").append(box);
+    }
+    function calculate() {
+      const start = $("before").valueAsNumber,
+        end = $("after").valueAsNumber;
+      const rate = 100 * ((end / start) ** 0.2 - 1);
+      $("calculation").textContent =
+        start > 0 && end >= 0 && Number.isFinite(rate)
+          ? "Average annual growth is " +
+            rate.toFixed(2) +
+            "%. This " +
+            (rate > 12 ? "clears" : "falls at or below") +
+            " the default 12% growth threshold."
+          : "Enter positive starting sales and zero or more for sales today.";
+    }
+    $("before").oninput = $("after").oninput = calculate;
+    calculate();
+    const keys = ["limit", "cap", "growth", "roic", "debt", "trend", "rank"];
+    let active = 0,
+      snapshot = null;
+    function choose(i) {
+      active = i;
+      keys.forEach((k, j) => ($(k).value = presets[i][j + 2]));
+      Array.from($("cards").children).forEach((el, j) =>
+        el.setAttribute("aria-pressed", i === j),
+      );
+      render();
+    }
+    presets.forEach(([title, desc], i) => {
+      const button = document.createElement("button");
+      button.innerHTML =
+        '<i class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="' +
+        icons[i] +
+        '"/></svg></i>' +
+        title +
+        '<i class="dot"></i><span>' +
+        desc +
+        "</span>";
+      button.onclick = () => choose(i);
+      $("cards").append(button);
+    });
+    $("reset").onclick = () => choose(active);
+    $("filters").oninput = render;
+    $("filters").onsubmit = (e) => e.preventDefault();
+    function eligible(x, c) {
+      return (
+        x.country === "US" &&
+        (c.sector === "All sectors" || x.sector === c.sector) &&
+        x.cap > c.cap &&
+        x.growth > c.growth &&
+        x.roic > c.roic &&
+        x.debt < c.debt &&
+        (c.trend === "any" || (x.pe > 0 && x.previousPe > x.pe))
+      );
+    }
+    $("sector").onchange = render;
+    function explain(x, c) {
+      modal(x.name || x.ticker);
+      const box = $("content");
+      box.append(
+        el(
+          "p",
+          snapshot
+            ? "Imported " + snapshot.date + " · " + x.sector
+            : "Fictional practice company · " + x.sector,
+          "note",
+        ),
+      );
+      const items = [
+        [
+          "Market cap",
+          x.cap > c.cap,
+          "$" +
+            x.cap.toFixed(2) +
+            "B compared with a minimum above $" +
+            c.cap +
+            "B.",
+        ],
+        [
+          "Five-year sales growth",
+          x.growth > c.growth,
+          "Sales grew by " +
+            x.growth.toFixed(2) +
+            "% per year on average. Your target is above " +
+            c.growth +
+            "%.",
+        ],
+        [
+          "Return on capital",
+          x.roic > c.roic,
+          "About $" +
+            x.roic.toFixed(2) +
+            " in annual after-tax operating profit per $100 invested in the business. Your target is above " +
+            c.roic +
+            "%.",
+        ],
+        [
+          "Debt",
+          x.debt < c.debt,
+          "Net debt is " +
+            x.debt.toFixed(2) +
+            "× annual EBITDA. You asked for less than " +
+            c.debt +
+            "×.",
+        ],
+        [
+          "Price vs. earnings",
+          c.trend === "any" || (x.pe > 0 && x.previousPe > x.pe),
+          "P/E moved from " +
+            x.previousPe.toFixed(2) +
+            "× to " +
+            x.pe.toFixed(2) +
+            "×. " +
+            (c.trend === "down"
+              ? "Both must be positive and the latest lower."
+              : "Any trend is allowed."),
+        ],
+      ];
+      for (const [title, passed, body] of items) {
+        const line = el("div", "", "lesson");
+        line.append(
+          el("strong", (passed ? "✓ Meets" : "Outside") + " filter · " + title),
+          el("p", body),
+        );
+        box.append(line);
+      }
+      box.append(
+        el(
+          "p",
+          "Next question: Did sales rise because more people bought the product, or because prices went up? Look in Item 7 of the annual report.",
+          "note",
+        ),
+      );
+      if (snapshot) box.append(filing(x));
+    }
+    function filing(x) {
+      const a = el("a", "SEC filings ↗");
+      a.href = "https://www.sec.gov/edgar/browse/?CIK=" + x.cik + "&type=10-K";
+      a.target = "_blank";
+      a.rel = "noopener";
+      return a;
+    }
+    function showCompanies(top, c) {
+      const table = el("table", "");
+      table.innerHTML =
+        "<tr><th>Company</th><th>Cap ($B)</th><th>5Y growth</th><th>ROIC</th><th>Net debt / EBITDA</th><th>Prior → FY P/E</th></tr>";
+      $("table").replaceChildren(table);
+      $("numbers").hidden = !top.length;
+      for (const x of top) {
+        const name = x.name || x.ticker;
+        const line = el("div", "", "company");
+        const identity = el("div", "", "name");
+        const desc = el("div", "");
+        desc.append(el("strong", name), el("small", x.sector));
+        identity.append(
+          el("span", name.slice(0, 2).toUpperCase(), "avatar"),
+          desc,
+        );
+        line.append(identity);
+        for (const [key, label] of [
+          ["growth", "Sales growth"],
+          ["roic", "Capital return"],
+          ["debt", "Debt ratio"],
+        ]) {
+          const metric = el("div", "", "metric");
+          metric.append(
+            el("small", label),
+            el("strong", x[key].toFixed(2) + (key === "debt" ? "×" : "%")),
+          );
+          line.append(metric);
+        }
+        const why = el(
+          "button",
+          view === "saved" ? "Check filters" : "Why it fits",
+          "why soft",
+        );
+        why.onclick = () => explain(x, c);
+        const star = el("button", "", "star");
+        function sync() {
+          star.textContent = favorites.has(x.ticker) ? "★" : "☆";
+          star.setAttribute("aria-pressed", favorites.has(x.ticker));
+          star.setAttribute(
+            "aria-label",
+            (favorites.has(x.ticker) ? "Remove " : "Save ") + name,
+          );
+          $("saved").textContent =
+            "Saved (" +
+            universe().filter((y) => favorites.has(y.ticker)).length +
+            ")";
+        }
+        star.onclick = () => {
+          if (favorites.has(x.ticker)) favorites.delete(x.ticker);
+          else favorites.add(x.ticker);
+          try {
+            localStorage.setItem("scope-stars", JSON.stringify([...favorites]));
+          } catch {}
+          sync();
+          if (view === "saved") render();
+        };
+        sync();
+        line.append(why, star);
+        $("matches").append(line);
+        const row = table.insertRow();
+        for (const value of [
+          name,
+          x.cap.toFixed(2),
+          x.growth.toFixed(2) + "%",
+          x.roic.toFixed(2) + "%",
+          x.debt.toFixed(2) + "×",
+          x.previousPe.toFixed(1) + " → " + x.pe.toFixed(1),
+        ])
+          row.insertCell().textContent = value;
+        if (snapshot) row.insertCell().append(filing(x));
+      }
+    }
+    function universe() {
+      return snapshot ? snapshot.rows : examples;
+    }
+    function render() {
+      $("feedback").textContent = "";
+      $("matches").replaceChildren();
+      const invalid = !$("filters").checkValidity();
+      $("copy").disabled = $("save").disabled = invalid;
+      if (invalid) {
+        $("brief").textContent =
+          "Check the numeric filters. Choose 1–100 companies.";
+        $("numbers").hidden = true;
+        $("status").textContent =
+          "Open Adjust filters and check your numbers. Choose 1–100 results.";
+        return;
+      }
+      const c = { sector: $("sector").value };
+      keys.forEach(
+        (k) =>
+          (c[k] = $(k).type === "number" ? $(k).valueAsNumber : $(k).value),
+      );
+      const scope =
+        c.sector === "All sectors" ? "across all sectors" : "in " + c.sector;
+      const trend =
+        c.trend === "down"
+          ? " Require positive fiscal year-end P/E below the prior positive year-end P/E."
+          : "";
+      let prompt = `Find up to ${c.limit} US companies ${scope} with market cap above $${c.cap}B, five-year revenue CAGR above ${c.growth}%, ROIC above ${c.roic}% and net debt / EBITDA below ${c.debt}× (positive EBITDA).${trend}
 
-Rank by ${$('rank').selectedOptions[0].text.toLowerCase()}. Verify the metrics and dates. Read each latest 10-K, identify competitive advantages and red flags, and cite SEC links and sections. Flag missing evidence and return fewer names if necessary.`
- if(snapshot){
-  const rows=snapshot.rows.filter(x=>eligible(x,c)).sort((a,b)=>(a[c.rank]-b[c.rank])*(c.rank==='debt'?1:-1)||a.ticker.localeCompare(b.ticker))
-  const top=rows.slice(0,c.limit)
-  $('status').textContent=`${snapshot.date} · ${rows.length} of ${snapshot.rows.length} imported stocks qualify. Showing ${top.length}.`
-  if(top.length){
-   prompt+='\n\nReview only these local candidates from '+snapshot.date+': '+top.map(x=>x.ticker).join(', ')+'.'
-   const table=document.createElement('table')
-   table.innerHTML='<tr><th>Rank</th><th>Ticker</th><th>Cap ($B)</th><th>5Y CAGR</th><th>ROIC</th><th>Debt / EBITDA</th><th>Prior → FY P/E</th><th>SEC</th></tr>'
-   top.forEach((x,i)=>{
-    const row=table.insertRow()
-    for(const value of [i+1,x.ticker,x.cap.toFixed(2),x.growth.toFixed(2)+'%',x.roic.toFixed(2)+'%',x.debt.toFixed(2)+'×',x.previousPe.toFixed(1)+' → '+x.pe.toFixed(1)]) row.insertCell().textContent=value
-    const link=document.createElement('a')
-    link.href='https://www.sec.gov/edgar/browse/?CIK='+x.cik+'&type=10-K'
-    link.textContent='Filings ↗'
-    link.target='_blank'
-    row.insertCell().append(link)
-   })
-   $('matches').append(table)
-  }
- }
- $('brief').textContent=prompt
-}
-$('load').onclick=()=>$('file').click()
-$('file').onchange=async e=>{
- const file=e.target.files[0]
- if(!file)return
- try{
-  const d=JSON.parse(await file.text())
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(d.date)||!Array.isArray(d.rows)||!d.rows.length||
-    !d.rows.every(x=>typeof x.ticker==='string'&&/^[A-Z.-]{1,10}$/.test(x.ticker)&&/^\d{1,10}$/.test(x.cik)&&sectors.includes(x.sector)&&x.country==='US'&&['cap','growth','roic','debt','pe','previousPe'].every(k=>Number.isFinite(x[k]))))throw Error()
-  snapshot=d
-  render()
- }catch{
-  snapshot=null
-  render()
-  $('status').textContent='Invalid or empty snapshot. Load a JSON file produced by fetch.py.'
- }
- e.target.value=''
-}
-$('copy').onclick=async()=>{
- try{await navigator.clipboard.writeText($('brief').textContent);$('feedback').textContent='Copied to clipboard.'}
- catch{window.getSelection().selectAllChildren($('brief'));$('feedback').textContent='Press Ctrl+C or Cmd+C to copy.'}
-}
-$('save').onclick=()=>{
- const a=document.createElement('a')
- a.href=URL.createObjectURL(new Blob([$('brief').textContent],{type:'text/plain'}))
- a.download='research.txt'
- a.click()
- setTimeout(()=>URL.revokeObjectURL(a.href),1000)
-}
-choose(0)
-</script></html>
+Rank by ${$("rank").selectedOptions[0].text.toLowerCase()}. Verify the metrics and dates. Read each latest 10-K, identify competitive advantages and red flags, and cite SEC links and sections. Flag missing evidence and return fewer names if necessary.`;
+      const data = universe();
+      const saved = data.filter((x) => favorites.has(x.ticker));
+      $("saved").textContent = "Saved (" + saved.length + ")";
+      const browsing = view !== "saved";
+      const rows = browsing ? data.filter((x) => eligible(x, c)) : saved;
+      rows.sort(
+        (a, b) =>
+          (a[c.rank] - b[c.rank]) * (c.rank === "debt" ? 1 : -1) ||
+          a.ticker.localeCompare(b.ticker),
+      );
+      const top = browsing ? rows.slice(0, c.limit) : rows;
+      $("heading").textContent = browsing
+        ? "Matching companies"
+        : "Saved companies";
+      $("badge").textContent = snapshot
+        ? "Imported · " + snapshot.date
+        : "Practice · Fictional data";
+      const sort = {
+        roic: "highest return on capital",
+        growth: "fastest sales growth",
+        debt: "lowest debt ratio",
+      };
+      $("status").textContent = rows.length
+        ? "Showing " +
+          top.length +
+          " of " +
+          rows.length +
+          " · Sorted by " +
+          sort[c.rank] +
+          ". " +
+          (browsing
+            ? "Save a company with ☆."
+            : "Includes saved companies in this dataset, regardless of filters.")
+        : browsing
+          ? "Showing 0 matches. Try all sectors or lower the sales growth threshold in Adjust filters."
+          : "No saved companies in this dataset. Select ☆ next to a company in Explore.";
+      if (!rows.length) {
+        const go = el(
+          "button",
+          browsing ? "Reset search" : "Explore companies",
+          "soft",
+        );
+        go.onclick = () => {
+          if (browsing) {
+            $("sector").selectedIndex = 0;
+            choose(active);
+          } else switchView("discover");
+        };
+        $("matches").append(go);
+      }
+      showCompanies(top, c);
+      if (snapshot && top.length && browsing)
+        prompt +=
+          "\n\nReview only these local candidates from " +
+          snapshot.date +
+          ": " +
+          top.map((x) => x.ticker).join(", ") +
+          ".";
+      $("tip").textContent =
+        "Paste this into a web-enabled AI assistant. " +
+        (!snapshot
+          ? "Fictional examples are excluded. The prompt searches for real companies."
+          : top.length
+            ? "The prompt includes your matching tickers."
+            : "No local matches. This prompt searches the wider market.");
+      $("brief").textContent =
+        prompt +
+        " Explain the results in plain English for a beginner and define any financial terms.";
+    }
+    $("load").onclick = () => $("file").click();
+    $("file").onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        const d = JSON.parse(await file.text());
+        if (
+          !/^\d{4}-\d{2}-\d{2}$/.test(d.date) ||
+          !Array.isArray(d.rows) ||
+          !d.rows.length ||
+          !d.rows.every(
+            (x) =>
+              typeof x.ticker === "string" &&
+              /^[A-Z.-]{1,10}$/.test(x.ticker) &&
+              /^\d{1,10}$/.test(x.cik) &&
+              sectors.includes(x.sector) &&
+              x.country === "US" &&
+              ["cap", "growth", "roic", "debt", "pe", "previousPe"].every((k) =>
+                Number.isFinite(x[k]),
+              ),
+          )
+        )
+          throw Error();
+        snapshot = {
+          date: d.date,
+          rows: d.rows.map((x) => ({ ...x, name: x.ticker })),
+        };
+        $("popup").close();
+        switchView("discover");
+      } catch {
+        $("popup").close();
+        switchView("discover");
+        $("status").textContent =
+          "Invalid or empty snapshot. Load a JSON file produced by fetch.py.";
+      }
+      e.target.value = "";
+    };
+    $("copy").onclick = async () => {
+      try {
+        await navigator.clipboard.writeText($("brief").textContent);
+        $("feedback").textContent = "Copied to clipboard.";
+      } catch {
+        window.getSelection().selectAllChildren($("brief"));
+        $("feedback").textContent = "Press Ctrl+C or Cmd+C to copy.";
+      }
+    };
+    $("save").onclick = () => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(
+        new Blob([$("brief").textContent], { type: "text/plain" }),
+      );
+      a.download = "research.txt";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    };
+    choose(0);
+  </script>
+</html>

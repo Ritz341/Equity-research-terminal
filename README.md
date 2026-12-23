@@ -1,10 +1,13 @@
-# Scope · US equity screener
+# Scope · Stock explorer
 
-Download the repository ZIP, extract it and open **index.html** in a browser. No build, hosting, API key or account required for the interface.
+**Start here** — [Download index.html](https://github.com/Ritz341/Equity-research-terminal/raw/refs/heads/main/index.html), then double-click the downloaded file. If your browser displays code, use the download button on [the file page](https://github.com/Ritz341/Equity-research-terminal/blob/main/index.html). No server, installation, API key or account needed.
 
-1. Choose a sector. Quality growth defaults to 15 companies, market cap above $2B, 5-year sales CAGR above 12%, ROIC above 15%, net debt below 2× EBITDA and declining positive P/E.
-2. Adjust any threshold or switch to Rapid growth or Low leverage. Reset restores the strategy while keeping your sector.
-3. Copy the prompt into a web-enabled research assistant. It asks for evidence from the latest 10-K. The app itself does not read filings with AI or spend tokens.
+1. **Explore** starts with 33 fictional practice companies across 11 sectors. Choose a goal and a sector. Select **Why it fits** to see the filters explained.
+2. Use **☆** to save examples and **Saved → Compare all numbers** to compare them. Saved identifiers stay in your browser where local storage is available. Only companies from the current dataset appear.
+3. **Learn** includes a sales growth calculator, glossary and guide to annual reports.
+4. **Adjust filters** changes the cutoffs. Efficient businesses defaults to 15 companies, market cap above $2B, 5-year sales growth above 12%, ROIC above 15%, net debt below 2× EBITDA and declining positive P/E.
+5. **Get research prompt** prepares a question about real companies. Copy it into a web-enabled assistant to request evidence from the latest 10-K. Fictional examples are excluded. Scope itself makes no AI calls.
+6. For actual market data, choose **Import data** after following the steps below. Switch back with **Import data → Use examples**.
 
 ## Optional local screening
 
@@ -27,7 +30,7 @@ $env:SEC_IDENTITY="Your Name your.email@example.com"
 .\.venv\Scripts\python.exe fetch.py --sector "Information Technology"
 ```
 
-Replace the example with your real contact for [SEC fair access](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data). Only SEC requests include that identity. Use one process at a time. Omit the sector for the full constituent list or use `--tickers AAPL MSFT` for a short run. Select **Load data** and choose the resulting snapshot.json. Each successful run replaces the previous snapshot. Check console skips and snapshot date before loading. Reload the page to clear imported data. With zero matches the prompt stays broad so an assistant can search beyond the snapshot.
+Replace the example with your real contact for [SEC fair access](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data). Only SEC requests include that identity. Use one process at a time. Omit the sector for the full constituent list or use `--tickers AAPL MSFT` for a short run. Select **Import data → Choose JSON file** and choose the resulting snapshot.json. Each successful run replaces the previous snapshot. Check console skips and snapshot date before loading. Reload the page to clear imported data. With zero matches the prompt stays broad so an assistant can search beyond the snapshot.
 
 ## Data and caveats
 
