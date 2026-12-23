@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scope / Equity research</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0c1016;color:#f2f4fa;font:15px Arial,sans-serif;color-scheme:dark}header,main{max-width:1190px;margin:auto;padding:0 4%}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}header{height:76px;border-bottom:1px solid #28313c}b{font-size:21px;letter-spacing:-.7px}i,small{font:12px monospace;color:#71e5be}i{letter-spacing:2px}h1{font-size:clamp(32px,5vw,46px);letter-spacing:-2px;margin:12px 0}main{padding-top:44px;padding-bottom:60px}p,label,summary{color:#a7b3c4;line-height:1.6}p{margin:0 0 22px}button,input,select,.file{font:inherit;color:inherit;background:#10161e;padding:12px;border:1px solid #334050;border-radius:8px}button,select,.file,summary{cursor:pointer}button:hover,.file:hover,select:hover{border-color:#71e5be}button{text-align:left}.cards,.grid,.fields{display:grid;gap:14px}.cards{grid-template-columns:repeat(3,1fr);margin:30px 0 20px}.cards button{padding:20px;font-weight:bold;font-size:17px;background:#151d27}.cards span{display:block;color:#afbbcb;font:14px/1.5 Arial;margin-top:8px}.cards small{display:block;margin-bottom:20px}.cards button[aria-pressed=true]{background:#112824;border-color:#61d7b0}.cards button[aria-pressed=true] small:after{content:'✓';float:right}.grid{grid-template-columns:1.1fr 1fr}section{background:#141b24;border:1px solid #293544;border-radius:12px;padding:24px;min-width:0}h2{margin:0;font-size:19px;letter-spacing:-.5px}.fields{grid-template-columns:1fr 1fr;margin-top:22px}label{font-size:13px}input,select{width:100%;margin-top:6px;font-size:16px;color:#fff}#brief{line-height:1.7;white-space:pre-wrap;margin:20px 0;font-size:16px;color:#d2dce7}.primary{background:#72e7be;color:#08241e;text-align:center;font-weight:bold;flex:1}button:disabled{opacity:.5}#results{margin-top:16px;overflow:auto}table{width:100%;text-align:left;white-space:nowrap;border-collapse:collapse}td,th{padding:12px;border-bottom:1px solid #334050}th{font-size:12px;color:#a7b3c4}a{color:#71e5be}summary{margin-top:20px}#status{margin:14px 0 0}.file{font-size:14px;color:white;white-space:nowrap}#reset{font-size:13px;padding:7px 12px}details p{margin-top:10px} @media(max-width:800px){.grid,.cards{grid-template-columns:1fr}.cards button{padding:12px}.cards small{float:right;margin:0}.cards span{font-size:13px}.cards{gap:8px}section{padding:15px}.fields{gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}header{height:60px}main{padding-top:25px}label{display:flex;flex-direction:column;justify-content:space-between}header small{font-size:10px}}
+</style>
+<header><b><svg width="28" height="22" viewBox="0 0 28 22" aria-hidden="true"><path fill="#72e7be" d="M0 21L6 11H12L6 21ZM9 21L21 1H27L15 21ZM18 21L24 11H28L23 21Z"/></svg> Scope</b><small>● LOCAL &nbsp; / &nbsp; US EQUITIES</small></header>
+<main>
+<i>RESEARCH WORKSPACE</i>
+<h1>Stock screener</h1>
+<p>Choose a strategy and sector. Adjust the filters or use the defaults.</p>
+<div class="cards" id="cards"></div>
+<div class="grid">
+<section><div class="row"><h2>Screen criteria</h2><button id="reset">Reset filters</button></div>
+<form class="fields" id="filters">
+<label>Sector<select id="sector"><option>All sectors</option></select></label>
+<label>Max. companies<input id="limit" type="number" min="1" max="100" required></label>
+<label>Market cap above ($B)<input id="cap" type="number" min="0" step="any" required></label>
+<label>5Y revenue CAGR above (%)<input id="growth" type="number" min="-100" step="any" required></label>
+<label>ROIC above (%)<input id="roic" type="number" step="any" required></label>
+<label>Net debt / EBITDA below (×)<input id="debt" type="number" step="any" required></label>
+<label>Annual P/E trend<select id="trend"><option value="down">Declining</option><option value="any">Any trend</option></select></label>
+<label>Rank by<select id="rank"><option value="roic">Highest ROIC</option><option value="growth">Fastest growth</option><option value="debt">Lowest leverage</option></select></label>
+</form>
+</section>
+<section><div class="row"><h2>Research prompt</h2><small>LIVE PREVIEW</small></div>
+<div id="brief"></div>
+<div class="row"><button id="copy" class="primary">Copy prompt</button><button id="save">Save .txt ↓</button></div>
+<small id="feedback" role="status"></small>
+</section></div>
+<section id="results"><div class="row"><h2>Local matches</h2><button class="file" id="load">Load data ↑</button><input hidden type="file" id="file" accept=".json"></div>
+<p id="status" role="status">Load a snapshot from fetch.py to screen locally, or paste the prompt into a research assistant with web access.</p>
+<div id="matches"></div>
+<details><summary>Data &amp; ranking method</summary><p>Only imported US companies are screened. Thresholds are strict. Declining P/E requires two positive fiscal year-end ratios. Rankings use your chosen metric, then ticker. Banks and insurers often need different leverage measures. The prompt requests a separate review of filings. This page makes no AI calls.</p></details></section>
+</main>
+<script>
+const $ = id => document.getElementById(id)
+const sectors = ['Communication Services','Consumer Discretionary','Consumer Staples','Energy','Financials','Health Care','Industrials','Information Technology','Materials','Real Estate','Utilities']
+sectors.forEach(s => $('sector').add(new Option(s)))
+const presets = [
+ ['Quality growth','High returns at a falling multiple',15,2,12,15,2,'down','roic'],
+ ['Rapid growth','Prioritize five-year sales momentum',10,1,20,10,3,'any','growth'],
+ ['Low leverage','Established companies with little debt',15,5,5,12,1,'any','debt']
+]
+const keys=['limit','cap','growth','roic','debt','trend','rank']
+let active=0, snapshot=null
+function choose(i){
+ active=i
+ keys.forEach((k,j)=>$(k).value=presets[i][j+2])
+ Array.from($('cards').children).forEach((el,j)=>el.setAttribute('aria-pressed',i===j))
+ render()
+}
+presets.forEach(([title,desc],i)=>{
+ const button=document.createElement('button')
+ button.innerHTML='<small>0'+(i+1)+'</small>'+title+'<span>'+desc+'</span>'
+ button.onclick=()=>choose(i)
+ $('cards').append(button)
+})
+$('reset').onclick=()=>choose(active)
+$('filters').oninput=render
+$('filters').onsubmit=e=>e.preventDefault()
+function eligible(x,c){
+ return x.country==='US' && (c.sector==='All sectors'||x.sector===c.sector)
+ && x.cap>c.cap && x.growth>c.growth && x.roic>c.roic && x.debt<c.debt
+ && (c.trend==='any'||(x.pe>0 && x.previousPe>x.pe))
+}
+function render(){
+ $('feedback').textContent=''
+ $('matches').replaceChildren()
+ const invalid=!$('filters').checkValidity()
+ $('copy').disabled=$('save').disabled=invalid
+ if(invalid){
+   $('brief').textContent='Check the numeric filters. Choose 1–100 companies.'
+   if(snapshot) $('status').textContent='Waiting for valid filters.'
+   return
+ }
+ const c={sector:$('sector').value}
+ keys.forEach(k=>c[k]=$(k).type==='number'?$(k).valueAsNumber:$(k).value)
+ const scope=c.sector==='All sectors'?'across all sectors':'in '+c.sector
+ const trend=c.trend==='down'?' Require positive fiscal year-end P/E below the prior positive year-end P/E.':''
+ let prompt=`Find up to ${c.limit} US companies ${scope} with market cap above $${c.cap}B, five-year revenue CAGR above ${c.growth}%, ROIC above ${c.roic}% and net debt / EBITDA below ${c.debt}× (positive EBITDA).${trend}
+
+Rank by ${$('rank').selectedOptions[0].text.toLowerCase()}. Verify the metrics and dates. Read each latest 10-K, identify competitive advantages and red flags, and cite SEC links and sections. Flag missing evidence and return fewer names if necessary.`
+ if(snapshot){
+  const rows=snapshot.rows.filter(x=>eligible(x,c)).sort((a,b)=>(a[c.rank]-b[c.rank])*(c.rank==='debt'?1:-1)||a.ticker.localeCompare(b.ticker))
+  const top=rows.slice(0,c.limit)
+  $('status').textContent=`${snapshot.date} · ${rows.length} of ${snapshot.rows.length} imported stocks qualify. Showing ${top.length}.`
+  if(top.length){
+   prompt+='\n\nReview only these local candidates from '+snapshot.date+': '+top.map(x=>x.ticker).join(', ')+'.'
+   const table=document.createElement('table')
+   table.innerHTML='<tr><th>Rank</th><th>Ticker</th><th>Cap ($B)</th><th>5Y CAGR</th><th>ROIC</th><th>Debt / EBITDA</th><th>Prior → FY P/E</th><th>SEC</th></tr>'
+   top.forEach((x,i)=>{
+    const row=table.insertRow()
+    for(const value of [i+1,x.ticker,x.cap.toFixed(2),x.growth.toFixed(2)+'%',x.roic.toFixed(2)+'%',x.debt.toFixed(2)+'×',x.previousPe.toFixed(1)+' → '+x.pe.toFixed(1)]) row.insertCell().textContent=value
+    const link=document.createElement('a')
+    link.href='https://www.sec.gov/edgar/browse/?CIK='+x.cik+'&type=10-K'
+    link.textContent='Filings ↗'
+    link.target='_blank'
+    row.insertCell().append(link)
+   })
+   $('matches').append(table)
+  }
+ }
+ $('brief').textContent=prompt
+}
+$('load').onclick=()=>$('file').click()
+$('file').onchange=async e=>{
+ const file=e.target.files[0]
+ if(!file)return
+ try{
+  const d=JSON.parse(await file.text())
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(d.date)||!Array.isArray(d.rows)||!d.rows.length||
+    !d.rows.every(x=>typeof x.ticker==='string'&&/^[A-Z.-]{1,10}$/.test(x.ticker)&&/^\d{1,10}$/.test(x.cik)&&sectors.includes(x.sector)&&x.country==='US'&&['cap','growth','roic','debt','pe','previousPe'].every(k=>Number.isFinite(x[k]))))throw Error()
+  snapshot=d
+  render()
+ }catch{
+  snapshot=null
+  render()
+  $('status').textContent='Invalid or empty snapshot. Load a JSON file produced by fetch.py.'
+ }
+ e.target.value=''
+}
+$('copy').onclick=async()=>{
+ try{await navigator.clipboard.writeText($('brief').textContent);$('feedback').textContent='Copied to clipboard.'}
+ catch{window.getSelection().selectAllChildren($('brief'));$('feedback').textContent='Press Ctrl+C or Cmd+C to copy.'}
+}
+$('save').onclick=()=>{
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([$('brief').textContent],{type:'text/plain'}))
+ a.download='research.txt'
+ a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+choose(0)
+</script></html>
